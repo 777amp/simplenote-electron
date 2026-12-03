@@ -53,16 +53,6 @@ export class NoteCell extends Component<Props> {
     if (prevProps.note?.content !== this.props.note?.content) {
       this.props.invalidateHeight();
     }
-
-    // make sure we reset our update indicator
-    // otherwise it won't re-animate on the next update
-    if (this.props.lastUpdated < 1000 && !this.updateScheduled) {
-      this.updateScheduled = setTimeout(() => this.forceUpdate(), 1000);
-    }
-  }
-
-  componentWillUnmount() {
-    clearTimeout(this.updateScheduled);
   }
 
   render() {

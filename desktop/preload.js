@@ -6,6 +6,7 @@ const validChannels = [
   'clearCookies',
   'closeWindow',
   'editorCommand',
+  'forceQuit',
   'importNotes',
   'noteImportChannel',
   'reallyCloseWindow',

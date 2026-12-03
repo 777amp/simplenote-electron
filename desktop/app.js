@@ -29,6 +29,26 @@ module.exports = function main() {
   let mainWindow = null;
   let isAuthenticated;
   let shouldQuit = false;
+  let forceQuit = false;
+  let closeFallbackTimer = null;
+
+  const forceExit = () => {
+    forceQuit = true;
+    if (closeFallbackTimer) {
+      clearTimeout(closeFallbackTimer);
+      closeFallbackTimer = null;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.destroy();
+    }
+    app.exit(0);
+  };
+
+  // Ensure POSIX signals (SIGTERM/SIGINT/SIGHUP) cleanly exit under cage/systemd
+  // without getting blocked by the close-confirmation IPC loop.
+  process.on('SIGTERM', forceExit);
+  process.on('SIGINT', forceExit);
+  process.on('SIGHUP', forceExit);
 
   // Checks to see if the application was asked to quit instead of just close the window
   // we then use this variable to check if we should quit the app.
@@ -37,13 +57,29 @@ module.exports = function main() {
     shouldQuit = true;
   });
 
-  // Fixes rendering bug on Linux when sandbox === true (Electron 11.0)
+  // Linux / Raspberry Pi 4B (Wayland + cage) runtime optimizations
   if (process.platform === 'linux') {
-    app.disableHardwareAcceleration();
+    if (process.env.SIMPLENOTE_DISABLE_GPU === '1') {
+      app.disableHardwareAcceleration();
+    }
+    app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+    app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations');
+    app.commandLine.appendSwitch('disable-smooth-scrolling');
+    app.commandLine.appendSwitch('disable-dev-shm-usage');
+    app.commandLine.appendSwitch('js-flags', '--max-old-space-size=512');
+    app.commandLine.appendSwitch(
+      'disable-features',
+      'HardwareMediaKeyHandling,MediaRouter,CalculateNativeWinOcclusion'
+    );
   }
 
   app.on('will-finish-launching', function () {
-    setTimeout(updater.ping.bind(updater), config.updater.delay);
+    if (
+      process.platform !== 'linux' ||
+      process.env.SIMPLENOTE_ENABLE_UPDATER === '1'
+    ) {
+      setTimeout(updater.ping.bind(updater), config.updater.delay);
+    }
     app.on('open-url', function (event, url) {
       event.preventDefault();
       if (url.startsWith('simplenote://auth')) {
@@ -173,29 +209,65 @@ module.exports = function main() {
       event.preventDefault()
     );
 
-    // Fullscreen should be disabled on launch
+    // Fullscreen should be disabled on launch (skip under Wayland/cage so kiosk sizing isn't disrupted)
     if (platform.isOSX()) {
       mainWindow.on('close', () => {
         mainWindow.setFullScreen(false);
       });
-    } else {
+    } else if (!process.env.WAYLAND_DISPLAY) {
       mainWindow.setFullScreen(false);
     }
+
+    // Reliable keyboard exit under cage even when the menu bar is hidden:
+    // Ctrl+Shift+Q = immediate force-quit, Ctrl+Q = graceful quit
+    mainWindow.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown') {
+        return;
+      }
+      const key = (input.key || '').toLowerCase();
+      if ((input.control || input.meta) && key === 'q') {
+        event.preventDefault();
+        if (input.shift) {
+          forceExit();
+        } else {
+          shouldQuit = true;
+          mainWindow.close();
+        }
+      }
+    });
 
     // When we receive a close event prevent the window from closing and
     // tell the app to check for unsynchronized notes.
     mainWindow.on('close', (event) => {
+      if (forceQuit) {
+        return;
+      }
       if (isAuthenticated) {
         event.preventDefault();
         mainWindow.webContents.send('appCommand', { action: 'closeWindow' });
+        if (!closeFallbackTimer) {
+          closeFallbackTimer = setTimeout(() => {
+            closeFallbackTimer = null;
+            if (shouldQuit) {
+              forceExit();
+            }
+          }, 3000);
+        }
       }
     });
+
+    // Immediate exit triggered by UI Quit button or force-quit shortcut
+    ipcMain.on('forceQuit', forceExit);
 
     // Once the app has dealt with unsynchronized notes close the window.
     // If we are on OSX do not close the app. All other OS's close the app.
     ipcMain.on('reallyCloseWindow', () => {
+      if (closeFallbackTimer) {
+        clearTimeout(closeFallbackTimer);
+        closeFallbackTimer = null;
+      }
       // On OSX we potentially have an ipc listerner that does not have a mainWindow.
-      mainWindow && mainWindow.destroy();
+      mainWindow && !mainWindow.isDestroyed() && mainWindow.destroy();
       if (!platform.isOSX() || shouldQuit) {
         app.exit(0);
       }

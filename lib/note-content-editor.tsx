@@ -1655,6 +1655,8 @@ export class NoteContentEditor extends Component<Props> {
               autoSurround: 'never',
               automaticLayout: true,
               copyWithSyntaxHighlighting: false,
+              cursorBlinking: 'solid',
+              cursorSmoothCaretAnimation: 'off',
               // @ts-ignore, @see https://github.com/microsoft/monaco-editor/issues/3829
               'bracketPairColorization.enabled': false,
               codeLens: false,
@@ -1664,6 +1666,7 @@ export class NoteContentEditor extends Component<Props> {
               hideCursorInOverviewRuler: true,
               fontSize: 16,
               guides: { indentation: false },
+              hover: { enabled: false },
               lineDecorationsWidth: editorPadding /* hack for left padding */,
               lineHeight: 24,
               lineNumbers: 'off',
@@ -1677,6 +1680,7 @@ export class NoteContentEditor extends Component<Props> {
               quickSuggestions: false,
               renderControlCharacters: false,
               renderLineHighlight: 'none',
+              renderValidationDecorations: 'off',
               renderWhitespace: 'none',
               scrollbar: {
                 horizontal: 'hidden',
@@ -1687,6 +1691,7 @@ export class NoteContentEditor extends Component<Props> {
               scrollBeyondLastLine: false,
               selectionHighlight: false,
               showFoldingControls: 'never',
+              smoothScrolling: false,
               stickyScroll: { enabled: false },
               suggestOnTriggerCharacters: true,
               unicodeHighlight: {

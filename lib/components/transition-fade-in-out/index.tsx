@@ -20,7 +20,7 @@ const TransitionFadeInOut: FunctionComponent<OwnProps> = ({
       in={shouldMount}
       classNames="transition-fade-in-out"
       mountOnEnter
-      timeout={200}
+      timeout={0}
       unmountOnExit
     >
       <div ref={nodeRef} className={wrapperClassName}>

@@ -1,9 +1,10 @@
 import React, { Component } from 'react';
 import { connect } from 'react-redux';
-import { CmdOrCtrl } from '../utils/platform';
+import { CmdOrCtrl, isElectron } from '../utils/platform';
 
 import BackIcon from '../icons/back';
 import ChecklistIcon from '../icons/check-list';
+import CrossIcon from '../icons/cross';
 import EllipsisOutlineIcon from '../icons/ellipsis-outline';
 import IconButton from '../icon-button';
 import InfoIcon from '../icons/info';
@@ -60,7 +61,19 @@ export class NoteToolbar extends Component<Props> {
     } = this.props;
 
     return !note ? (
-      <div className="note-toolbar-placeholder" />
+      <div className="note-toolbar-placeholder">
+        {isElectron && (
+          <div className="note-toolbar__column-right">
+            <div className="note-toolbar__button">
+              <IconButton
+                icon={<CrossIcon />}
+                onClick={() => window.electron?.send('forceQuit')}
+                title={`Quit Simplenote • ${CmdOrCtrl}+Shift+Q`}
+              />
+            </div>
+          </div>
+        )}
+      </div>
     ) : (
       <div aria-label="note actions" role="toolbar" className="note-toolbar">
         <div className="note-toolbar__column-left">
@@ -118,6 +131,15 @@ export class NoteToolbar extends Component<Props> {
               title="Actions"
             />
           </div>
+          {isElectron && (
+            <div className="note-toolbar__button">
+              <IconButton
+                icon={<CrossIcon />}
+                onClick={() => window.electron?.send('forceQuit')}
+                title={`Quit Simplenote • ${CmdOrCtrl}+Shift+Q`}
+              />
+            </div>
+          )}
         </div>
       </div>
     );
@@ -155,6 +177,15 @@ export class NoteToolbar extends Component<Props> {
               Restore Note
             </button>
           </div>
+          {isElectron && (
+            <div className="note-toolbar__button">
+              <IconButton
+                icon={<CrossIcon />}
+                onClick={() => window.electron?.send('forceQuit')}
+                title={`Quit Simplenote • ${CmdOrCtrl}+Shift+Q`}
+              />
+            </div>
+          )}
         </div>
       </div>
     );

@@ -20,7 +20,9 @@ export const ConnectionStatus: FunctionComponent<Props> = ({
 }) => (
   <div className="navigation-bar__footer-item">
     <Tooltip
-      enterDelay={200}
+      enterDelay={0}
+      leaveDelay={0}
+      TransitionProps={{ timeout: 0 }}
       classes={{ tooltip: 'icon-button__tooltip' }}
       title={
         connectionStatus === 'green'

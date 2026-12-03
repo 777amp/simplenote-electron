@@ -10,6 +10,7 @@ import NotesIcon from '../icons/notes';
 import TrashIcon from '../icons/trash';
 import SettingsIcon from '../icons/settings';
 import UntaggedNotesIcon from '../icons/untagged-notes';
+import { isElectron } from '../utils/platform';
 import { viewExternalUrl } from '../utils/url-utils';
 import actions from '../state/actions';
 
@@ -160,6 +161,16 @@ export class NavigationBar extends Component<Props> {
             >
               About
             </button>
+            {isElectron && (
+              <button
+                type="button"
+                className="navigation-bar__footer-item"
+                onClick={() => window.electron?.send('forceQuit')}
+                title="Quit Simplenote (Ctrl+Shift+Q)"
+              >
+                Quit
+              </button>
+            )}
           </div>
         </div>
       </FocusTrap>

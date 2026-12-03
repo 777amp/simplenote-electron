@@ -1,0 +1,30 @@
+{
+  "productName": "Simplenote",
+  "appId": "com.automattic.simplenote",
+  "directories": {
+    "output": "./release",
+    "buildResources": "./resources"
+  },
+  "files": ["desktop", "dist", "shared", "!node_modules/websocket/build${/*}"],
+  "extraFiles": [
+    {
+      "from": "scripts/simplenote-cage.sh",
+      "to": "simplenote-cage.sh"
+    }
+  ],
+  "npmRebuild": false,
+  "linux": {
+    "artifactName": "Simplenote-void-rpi4-${version}-arm64.${ext}",
+    "target": [
+      {
+        "target": "tar.gz",
+        "arch": ["arm64"]
+      }
+    ],
+    "synopsis": "The simplest way to keep notes (Void Linux Raspberry Pi 4B aarch64)",
+    "category": "Utility",
+    "executableName": "simplenote",
+    "vendor": "Automattic, Inc.",
+    "maintainer": "Automattic, Inc. <support@simplenote.com>"
+  }
+}

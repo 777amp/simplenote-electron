@@ -39,7 +39,7 @@ const TransitionDelayEnter: FunctionComponent<OwnProps> = ({
       classNames="transition-delay-enter"
       in={shouldRender}
       mountOnEnter={true}
-      timeout={200 /* fade-in speed */}
+      timeout={0}
       unmountOnExit={true}
     >
       <div ref={nodeRef} className="transition-delay-enter-wrapper">

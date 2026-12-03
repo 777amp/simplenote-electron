@@ -12,7 +12,9 @@ type Props = OwnProps;
 export const IconButton = ({ icon, title, ...props }: Props) => (
   <Tooltip
     classes={{ tooltip: 'icon-button__tooltip' }}
-    enterDelay={200}
+    enterDelay={0}
+    leaveDelay={0}
+    TransitionProps={{ timeout: 0 }}
     title={title}
   >
     <span>

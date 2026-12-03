@@ -1,0 +1,168 @@
+name: Release Void Linux RPi4 (aarch64)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'SemVer version to release (e.g. 2.27.2-rpi4.1 or 2.28.0). Defaults to package.json version + -rpi4.1.'
+        required: false
+        type: string
+      prerelease:
+        description: 'Mark GitHub release as a pre-release'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    name: Build & Release (Void Linux RPi4 aarch64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Resolve SemVer version and tag
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            VERSION="${TAG#v}"
+          else
+            INPUT_VER="${{ inputs.version }}"
+            if [ -n "${INPUT_VER}" ]; then
+              VERSION="${INPUT_VER#v}"
+            else
+              BASE_VER="$(node -p "require('./package.json').version.replace(/-.*$/, '')")"
+              VERSION="${BASE_VER}-rpi4.1"
+            fi
+            TAG="v${VERSION}"
+          fi
+
+          if ! echo "${VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$'; then
+            echo "Error: Version '${VERSION}' is not valid SemVer." >&2
+            exit 1
+          fi
+
+          ARTIFACT="Simplenote-void-rpi4-${VERSION}-arm64.tar.gz"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "artifact=${ARTIFACT}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Configure Simperium config
+        shell: bash
+        env:
+          CONFIG_LOCAL_JSON: ${{ secrets.CONFIG_LOCAL_JSON }}
+        run: |
+          if [ -n "${CONFIG_LOCAL_JSON}" ]; then
+            printf '%s' "${CONFIG_LOCAL_JSON}" > config-local.json
+            echo "Using CONFIG_LOCAL_JSON secret."
+          else
+            echo "CONFIG_LOCAL_JSON not set; falling back to committed config.json."
+          fi
+
+      - name: Sync package.json version for build
+        run: npm version "${{ steps.meta.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Lint and test
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build production web bundle
+        run: npm run build
+
+      - name: Ensure launcher script is executable
+        run: chmod +x scripts/simplenote-cage.sh
+
+      - name: Package Void Linux RPi4 arm64 tar.gz
+        run: npx electron-builder --linux tar.gz --arm64 --config electron-builder-rpi4.json --publish never
+
+      - name: Generate SHA256 checksums
+        working-directory: release
+        run: sha256sum "${{ steps.meta.outputs.artifact }}" > SHA256SUMS.txt
+
+      - name: Generate SemVer release notes
+        id: notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          VERSION="${{ steps.meta.outputs.version }}"
+          ARTIFACT="${{ steps.meta.outputs.artifact }}"
+          REPO="${{ github.repository }}"
+
+          PREV_TAG="$(git tag --sort=-v:refname | grep -v "^${TAG}$" | head -n 1 || true)"
+          if [ -n "${PREV_TAG}" ]; then
+            CHANGES="$(git log --no-merges --pretty=format:'- %s (%h)' "${PREV_TAG}..HEAD" | head -n 50)"
+          else
+            CHANGES="$(git log --no-merges --pretty=format:'- %s (%h)' -n 20)"
+          fi
+
+          if [ -z "${CHANGES}" ]; then
+            CHANGES="- Release build for ${TAG}"
+          fi
+
+          ONE_LINER="mkdir -p ~/.local/opt/simplenote-rpi4 && curl -fL https://github.com/${REPO}/releases/download/${TAG}/${ARTIFACT} | tar -xz --strip-components=1 -C ~/.local/opt/simplenote-rpi4 && ~/.local/opt/simplenote-rpi4/simplenote-cage.sh"
+
+          cat <<EOF > release/RELEASE_NOTES.md
+          ## Simplenote ${TAG} — Void Linux Raspberry Pi 4B (\`aarch64\`) + \`cage\`
+
+          ### 1-Line Download, Install & Run
+          \`\`\`bash
+          ${ONE_LINER}
+          \`\`\`
+
+          > **Void Linux prerequisites (\`aarch64\` glibc):**
+          > \`\`\`bash
+          > sudo xbps-install -Sy cage curl tar gtk+3 nss alsa-lib libdrm mesa-dri
+          > \`\`\`
+          > If you encounter GPU driver issues, fall back to software rendering:
+          > \`\`\`bash
+          > SIMPLENOTE_DISABLE_GPU=1 ~/.local/opt/simplenote-rpi4/simplenote-cage.sh
+          > \`\`\`
+
+          ### Exiting / Killing Under \`cage\`
+          - **UI button**: Click the **×** button in the top-right toolbar (or **Quit** in the sidebar footer)
+          - **Keyboard**: \`Ctrl+Q\` (graceful quit) or \`Ctrl+Shift+Q\` (instant force-quit)
+          - **Signal**: \`pkill -TERM simplenote\` (handles \`SIGTERM\`, \`SIGINT\`, and \`SIGHUP\` cleanly)
+
+          ### RPi4 & Performance Highlights
+          - All CSS, React, MUI, and Monaco animations disabled (\`0s\` transitions, solid cursor, no smooth scrolling)
+          - Wayland / Ozone GPU acceleration enabled by default with \`SIMPLENOTE_DISABLE_GPU=1\` fallback
+          - Chromium flags tuned for Raspberry Pi 4B (\`--disable-dev-shm-usage\`, \`--js-flags=--max-old-space-size=512\`, reduced background features)
+          - Upstream auto-updater polling disabled by default on Linux
+
+          ### What Changed${PREV_TAG:+ (since \`${PREV_TAG}\`)}
+          ${CHANGES}
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Simplenote ${{ steps.meta.outputs.tag }} (Void Linux RPi4 aarch64)
+          body_path: release/RELEASE_NOTES.md
+          prerelease: ${{ inputs.prerelease || contains(steps.meta.outputs.version, '-') }}
+          files: |
+            release/${{ steps.meta.outputs.artifact }}
+            release/SHA256SUMS.txt
