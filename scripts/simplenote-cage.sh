@@ -20,6 +20,17 @@ if [ ! -x "${APP_BIN}" ]; then
   exit 1
 fi
 
+# Void Linux (runit) does not set XDG_RUNTIME_DIR by default without elogind/pam_rundir;
+# cage requires it for the Wayland socket.
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+  XDG_RUNTIME_DIR="/tmp/xdg-runtime-$(id -u)"
+  export XDG_RUNTIME_DIR
+fi
+if [ ! -d "${XDG_RUNTIME_DIR}" ]; then
+  mkdir -p "${XDG_RUNTIME_DIR}"
+  chmod 0700 "${XDG_RUNTIME_DIR}"
+fi
+
 set -- \
   --ozone-platform=wayland \
   --enable-features=WaylandWindowDecorations \
